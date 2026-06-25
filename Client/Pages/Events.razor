@@ -1,0 +1,128 @@
+﻿@page "/Events"
+@using MudBlazor
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using VolunteerPortal.Shared
+@using VolunteerPortal.Client.Services
+@inject iDataService dataService
+@inject iUserService userService
+
+@code
+{
+    private MudForm form = new MudForm();
+    private List<Event>? events;
+    private List<User>? users;
+    private Event newEvent = new Event();
+
+    protected override async Task OnInitializedAsync()
+    {
+        events = await dataService.GetEventsAsync();
+        users  = await userService.GetUsersAsync();
+
+        if (events != null)
+        {
+            events = events
+                .Where(other => other.EventDate > DateTime.Today.AddDays(-3))
+                .ToList();
+        }
+
+        @* User u = new() { Id = 1, DBS = true, Email = "volunteerportal@cranfield.ac.uk", Name = "Mackenzie", Role = Roles.ADMIN };
+        await userService.AddUserAsync(u); *@
+    }
+
+    public async Task Submit()
+    {
+        if (form.IsValid)
+        {
+            await dataService.AddEventAsync(newEvent);
+            events = await dataService.GetEventsAsync();
+            newEvent = new Event();
+            await form.ResetAsync();
+        }
+    }
+
+    public async Task DeleteEvent(int? EventID)
+    {
+        if (EventID != null)
+        {
+            await dataService.DeleteEvent(EventID);
+            events = await dataService.GetEventsAsync();
+        }
+    }
+
+    public async Task AddVolunteer(int? EventID)
+    {
+        if (EventID != null)
+        {
+            await dataService.AddVolunteerAsync(EventID, 1);
+            events = await dataService.GetEventsAsync();
+        }
+    }
+
+    private async Task<string> GetVolunteerName(int UserID)
+    {
+        var user = await userService.GetVolunteerNameAsync(UserID);
+        return user.Name;
+    }
+}
+
+<MudContainer MaxWidth="MaxWidth.Medium">
+    <MudPaper Elevation="4" Class="pa-4">
+        <MudForm Model="newEvent" @ref="form">
+            <MudTextField @bind-Value="newEvent.Author" Label="Name" Required="true" />
+            <MudTextField @bind-Value="newEvent.EventName" Label="Event Name" Required="true" />
+            <MudTextField @bind-Value="newEvent.EventLocation" Label="Event Location" Required="true" />
+            <MudTextField @bind-Value="newEvent.EventDate" Label="Event Date" Required="true" T="DateTime?" Format="s" InputType="InputType.DateTimeLocal" />
+            <MudDivider Class="my-4"/>
+
+            <MudButton Type="Submit" Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit">Add</MudButton>
+        </MudForm>
+
+        <MudDivider Class="my-8"/>
+
+        <MudText Typo="Typo.h4" GutterBottom="true">Events List</MudText>
+
+        @if (events == null)
+        {
+            <MudText Typo="Typo.subtitle1">Loading...</MudText>
+        }
+        else if (!events.Any())
+        {
+            <MudText Typo="Typo.subtitle1">No events found.</MudText>
+        }
+        else
+        {
+            <MudTable Items="events" Striped="true" Hover="true">
+                <HeaderContent>
+                    <MudTh>Author</MudTh>
+                    <MudTh>Event Name</MudTh>
+                    <MudTh>Event Location</MudTh>
+                    <MudTh>Event Date</MudTh>
+                    <MudTh>Volunteers</MudTh>
+                    <MudTh>Actions</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Name">@context.Author</MudTd>
+                    <MudTd DataLabel="Event Name">@context.EventName</MudTd>
+                    <MudTd DataLabel="Event Location">@context.EventLocation</MudTd>
+                    <MudTd DataLabel="Event Date">@context.EventDate</MudTd>
+                    <MudTd DataLabel="Volunteers">
+                        <MudStack>
+                            @if(context.Volunteers != null && users != null)
+                            {
+                                @foreach (var item in context.Volunteers)
+                                {
+                                    <MudText>@users.Where(other => other.Id == item).First().Name</MudText>
+                                }
+                            }
+                        </MudStack>
+                    </MudTd>
+                    <MudTd>
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => AddVolunteer(context.Id))">Volunteer</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="@(() => DeleteEvent(context.Id))">Delete</MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudPaper>
+</MudContainer>
